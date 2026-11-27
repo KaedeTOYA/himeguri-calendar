@@ -4,10 +4,22 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 
 /**
- * 週次予定の設定。fromEpochDay の日から（次のルールの前日まで）有効。
- * days は曜日のビット集合（bit0=日, bit1=月, … bit6=土）。0 なら週次なし。
+ * 定期予定の中身。曜日指定（days）か、N日ごと（intervalDays）のどちらか。
+ * days は曜日のビット集合（bit0=日, bit1=月, … bit6=土）。
+ * どちらも 0 なら定期予定なし。
  */
-data class WeeklyRule(val fromEpochDay: Long, val days: Int)
+data class Repeat(val days: Int = 0, val intervalDays: Int = 0) {
+    val isNone: Boolean get() = days == 0 && intervalDays <= 0
+
+    companion object {
+        val NONE = Repeat()
+        fun weekdays(days: Int) = Repeat(days = days and 0x7F)
+        fun everyNDays(n: Int) = Repeat(intervalDays = n)
+    }
+}
+
+/** 定期予定の設定。fromEpochDay の日から（次のルールの前日まで）有効。N日ごとは fromEpochDay が1回目。 */
+data class RepeatRule(val fromEpochDay: Long, val repeat: Repeat)
 
 /** 曜日 → days のビット位置（日曜=0） */
 fun DayOfWeek.weekBit(): Int = 1 shl (value % 7)
@@ -18,27 +30,32 @@ data class Tag(
     val name: String,
     val color: Int, // TagPalette のインデックス
     val visible: Boolean = true,
-    /** 週次予定の履歴（fromEpochDay の昇順） */
-    val weekly: List<WeeklyRule> = emptyList(),
+    /** 定期予定の履歴（fromEpochDay の昇順） */
+    val repeats: List<RepeatRule> = emptyList(),
 ) {
-    /** 今の週次設定（曜日ビット集合、なければ 0） */
-    val currentWeeklyDays: Int get() = weekly.lastOrNull()?.days ?: 0
+    /** 今の定期予定 */
+    val currentRepeat: Repeat get() = repeats.lastOrNull()?.repeat ?: Repeat.NONE
 
-    /** その日が週次予定の対象か */
-    fun isWeeklyOn(date: LocalDate): Boolean {
+    /** その日が定期予定の対象か */
+    fun isRepeatOn(date: LocalDate): Boolean {
         val day = date.toEpochDay()
-        val rule = weekly.lastOrNull { it.fromEpochDay <= day } ?: return false
-        return rule.days and date.dayOfWeek.weekBit() != 0
+        val rule = repeats.lastOrNull { it.fromEpochDay <= day } ?: return false
+        val r = rule.repeat
+        return when {
+            r.intervalDays > 0 -> (day - rule.fromEpochDay) % r.intervalDays == 0L
+            else -> r.days and date.dayOfWeek.weekBit() != 0
+        }
     }
 
-    /** 週次設定を today から days に変える（過去の設定は残す） */
-    fun withWeeklyFrom(today: Long, days: Int): Tag {
-        if (currentWeeklyDays == days) return this
+    /** 定期予定を today から repeat に変える（過去の設定は残す） */
+    fun withRepeatFrom(today: Long, repeat: Repeat): Tag {
+        val normalized = if (repeat.isNone) Repeat.NONE else repeat
+        if (currentRepeat == normalized) return this
         // 今日以降に始まる設定は置き換える（同じ日に何度変えても1つになる）
-        val kept = weekly.filter { it.fromEpochDay < today }
-        val prevDays = kept.lastOrNull()?.days ?: 0
-        val next = if (prevDays == days) kept else kept + WeeklyRule(today, days)
-        return copy(weekly = next)
+        val kept = repeats.filter { it.fromEpochDay < today }
+        val prev = kept.lastOrNull()?.repeat ?: Repeat.NONE
+        val next = if (prev == normalized) kept else kept + RepeatRule(today, normalized)
+        return copy(repeats = next)
     }
 }
 
@@ -46,15 +63,15 @@ data class AppData(
     val tags: List<Tag> = emptyList(),
     /** epochDay -> その日だけ付けたタグIDの集合 */
     val assignments: Map<Long, Set<Long>> = emptyMap(),
-    /** epochDay -> 週次予定だがその日だけ外したタグIDの集合 */
+    /** epochDay -> 定期予定だがその日だけ外したタグIDの集合 */
     val excluded: Map<Long, Set<Long>> = emptyMap(),
     val nextId: Long = 1L,
 ) {
-    /** その日にタグが付いているか（その日だけの追加・週次・その日だけの除外を合成） */
+    /** その日にタグが付いているか（その日だけの追加・定期予定・その日だけの除外を合成） */
     fun isTagOn(tag: Tag, date: LocalDate): Boolean {
         val day = date.toEpochDay()
         if (assignments[day]?.contains(tag.id) == true) return true
-        return tag.isWeeklyOn(date) && excluded[day]?.contains(tag.id) != true
+        return tag.isRepeatOn(date) && excluded[day]?.contains(tag.id) != true
     }
 
     /** その日に付いているタグ（tags の並び順） */
@@ -67,8 +84,8 @@ data class AppData(
         val on = isTagOn(tag, date)
         var added = assignments.without(day, tagId)
         var removed = excluded.without(day, tagId)
-        if (tag.isWeeklyOn(date)) {
-            if (on) removed = removed.with(day, tagId) // 週次の日：この日だけ外す
+        if (tag.isRepeatOn(date)) {
+            if (on) removed = removed.with(day, tagId) // 定期予定の日：この日だけ外す
         } else {
             if (!on) added = added.with(day, tagId) // 普通の日：この日だけ付ける
         }

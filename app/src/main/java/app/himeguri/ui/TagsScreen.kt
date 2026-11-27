@@ -1,6 +1,12 @@
 package app.himeguri.ui
 
 import androidx.compose.foundation.background
+import app.himeguri.data.Repeat
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -75,8 +81,8 @@ import app.himeguri.data.Tag
 fun TagsScreen(
     tags: List<Tag>,
     onBack: () -> Unit,
-    onAdd: (name: String, color: Int, weeklyDays: Int) -> Unit,
-    onUpdate: (id: Long, name: String, color: Int, weeklyDays: Int) -> Unit,
+    onAdd: (name: String, color: Int, repeat: Repeat) -> Unit,
+    onUpdate: (id: Long, name: String, color: Int, repeat: Repeat) -> Unit,
     onVisibleChange: (id: Long, visible: Boolean) -> Unit,
     onDelete: (id: Long) -> Unit,
     onReorder: (ids: List<Long>) -> Unit,
@@ -165,10 +171,10 @@ fun TagsScreen(
             confirmLabel = "追加",
             initialName = "",
             initialColor = tags.size % TagPalette.size,
-            initialWeeklyDays = 0,
+            initialRepeat = Repeat.NONE,
             isNew = true,
-            onConfirm = { name, color, weekly ->
-                onAdd(name, color, weekly)
+            onConfirm = { name, color, repeat ->
+                onAdd(name, color, repeat)
                 adding = false
             },
             onDismiss = { adding = false },
@@ -181,10 +187,10 @@ fun TagsScreen(
             confirmLabel = "保存",
             initialName = tag.name,
             initialColor = tag.color,
-            initialWeeklyDays = tag.currentWeeklyDays,
+            initialRepeat = tag.currentRepeat,
             isNew = false,
-            onConfirm = { name, color, weekly ->
-                onUpdate(tag.id, name, color, weekly)
+            onConfirm = { name, color, repeat ->
+                onUpdate(tag.id, name, color, repeat)
                 editing = null
             },
             onDismiss = { editing = null },
@@ -233,8 +239,8 @@ private fun TagRow(
         },
         supportingContent = {
             val visibility = if (tag.visible) "カレンダーに表示" else "非表示"
-            val weekly = tag.currentWeeklyDays
-            Text(if (weekly != 0) "$visibility\n毎週 ${weekdaysText(weekly)}" else visibility)
+            val repeat = tag.currentRepeat
+            Text(if (!repeat.isNone) "$visibility\n${repeatText(repeat)}" else visibility)
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -257,22 +263,32 @@ private fun TagEditDialog(
     confirmLabel: String,
     initialName: String,
     initialColor: Int,
-    initialWeeklyDays: Int,
+    initialRepeat: Repeat,
     isNew: Boolean,
-    onConfirm: (name: String, color: Int, weeklyDays: Int) -> Unit,
+    onConfirm: (name: String, color: Int, repeat: Repeat) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by remember {
         mutableStateOf(TextFieldValue(initialName, selection = TextRange(initialName.length)))
     }
-    var weeklyEnabled by remember { mutableStateOf(initialWeeklyDays != 0) }
-    // 週次をオフにしても選んだ曜日は覚えておく（再度オンにしたとき用）
-    var weeklyDays by remember { mutableIntStateOf(initialWeeklyDays) }
-    val effectiveWeekly = if (weeklyEnabled) weeklyDays else 0
     var color by remember { mutableIntStateOf(initialColor) }
-    val submit = { if (name.text.isNotBlank()) onConfirm(name.text.trim(), color, effectiveWeekly) }
+    // 定期予定。オフにしても選んだ曜日・日数は覚えておく（再度オンにしたとき用）
+    var repeatEnabled by remember { mutableStateOf(!initialRepeat.isNone) }
+    var intervalMode by remember { mutableStateOf(initialRepeat.intervalDays > 0) }
+    var weekDays by remember { mutableIntStateOf(initialRepeat.days) }
+    var intervalDays by remember {
+        mutableIntStateOf(if (initialRepeat.intervalDays > 0) initialRepeat.intervalDays else 3)
+    }
+    val effectiveRepeat = when {
+        !repeatEnabled -> Repeat.NONE
+        intervalMode -> Repeat.everyNDays(intervalDays)
+        else -> Repeat.weekdays(weekDays)
+    }
+    val submit = { if (name.text.isNotBlank()) onConfirm(name.text.trim(), color, effectiveRepeat) }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    val hintStyle = MaterialTheme.typography.bodySmall
+    val hintColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -320,58 +336,93 @@ private fun TagEditDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { weeklyEnabled = !weeklyEnabled },
+                        .clickable { repeatEnabled = !repeatEnabled },
                 ) {
-                    Checkbox(checked = weeklyEnabled, onCheckedChange = { weeklyEnabled = it })
-                    Text("週次予定", style = MaterialTheme.typography.labelLarge)
+                    Checkbox(checked = repeatEnabled, onCheckedChange = { repeatEnabled = it })
+                    Text("定期予定", style = MaterialTheme.typography.labelLarge)
                 }
-                if (weeklyEnabled) {
-                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                        Row(Modifier.fillMaxWidth()) {
-                            WEEKDAY_NAMES.forEachIndexed { i, label ->
-                                val bit = 1 shl i
-                                val checked = weeklyDays and bit != 0
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { weeklyDays = weeklyDays xor bit }
-                                        .padding(vertical = 4.dp),
-                                ) {
-                                    Text(
-                                        label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = when (i) {
-                                            0 -> Color(0xFFD32F2F)
-                                            6 -> Color(0xFF1976D2)
-                                            else -> MaterialTheme.colorScheme.onSurface
-                                        },
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Checkbox(
-                                        checked = checked,
-                                        onCheckedChange = { weeklyDays = weeklyDays xor bit },
-                                    )
+                if (repeatEnabled) {
+                    // 曜日 / ◯日ごと の切り替え
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !intervalMode,
+                            onClick = { intervalMode = false },
+                            label = { Text("曜日") },
+                        )
+                        FilterChip(
+                            selected = intervalMode,
+                            onClick = { intervalMode = true },
+                            label = { Text("◯日ごと") },
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    if (!intervalMode) {
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                            Row(Modifier.fillMaxWidth()) {
+                                WEEKDAY_NAMES.forEachIndexed { i, label ->
+                                    val bit = 1 shl i
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { weekDays = weekDays xor bit }
+                                            .padding(vertical = 4.dp),
+                                    ) {
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = when (i) {
+                                                0 -> Color(0xFFD32F2F)
+                                                6 -> Color(0xFF1976D2)
+                                                else -> MaterialTheme.colorScheme.onSurface
+                                            },
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Checkbox(
+                                            checked = weekDays and bit != 0,
+                                            onCheckedChange = { weekDays = weekDays xor bit },
+                                        )
+                                    }
                                 }
                             }
                         }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(
+                                onClick = { intervalDays = (intervalDays - 1).coerceAtLeast(MIN_INTERVAL) },
+                                enabled = intervalDays > MIN_INTERVAL,
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier.size(40.dp),
+                            ) { Text("−", style = MaterialTheme.typography.titleMedium) }
+                            Text(
+                                "${intervalDays}日ごと",
+                                style = MaterialTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.width(110.dp),
+                            )
+                            OutlinedButton(
+                                onClick = { intervalDays = (intervalDays + 1).coerceAtMost(MAX_INTERVAL) },
+                                enabled = intervalDays < MAX_INTERVAL,
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier.size(40.dp),
+                            ) { Text("+", style = MaterialTheme.typography.titleMedium) }
+                        }
                     }
                     Spacer(Modifier.height(4.dp))
+                    val changed = effectiveRepeat != initialRepeat
                     Text(
                         text = when {
-                            weeklyDays == 0 -> "曜日を選んでください（選ばないと週次なしになります）"
-                            isNew -> "今日から毎週 ${weekdaysText(weeklyDays)} に付きます"
-                            else -> "変更は今日から適用されます（過去の日はそのまま）"
+                            !intervalMode && weekDays == 0 -> "曜日を選んでください（選ばないと定期予定なしになります）"
+                            isNew || changed -> "今日から${repeatText(effectiveRepeat)}に付きます" +
+                                (if (intervalMode) "（今日が1回目）" else "") +
+                                (if (!isNew) "。過去の日はそのまま" else "")
+                            else -> "変更すると今日から適用されます（過去の日はそのまま）"
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = hintStyle,
+                        color = hintColor,
                     )
-                } else if (initialWeeklyDays != 0) {
-                    Text(
-                        "今日から週次なしになります（過去の日はそのまま）",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                } else if (!initialRepeat.isNone) {
+                    Text("今日から定期予定なしになります（過去の日はそのまま）", style = hintStyle, color = hintColor)
                 }
             }
         },
@@ -389,6 +440,16 @@ private fun TagEditDialog(
 
 private val WEEKDAY_NAMES = listOf("日", "月", "火", "水", "木", "金", "土")
 
+private const val MIN_INTERVAL = 2
+private const val MAX_INTERVAL = 99
+
 /** 曜日ビット集合 → 「月・木」 */
 private fun weekdaysText(days: Int): String =
     WEEKDAY_NAMES.filterIndexed { i, _ -> days and (1 shl i) != 0 }.joinToString("・")
+
+/** 定期予定 → 「毎週 月・木」「3日ごと」 */
+private fun repeatText(r: Repeat): String = when {
+    r.intervalDays > 0 -> "${r.intervalDays}日ごと"
+    r.days != 0 -> "毎週 ${weekdaysText(r.days)}"
+    else -> ""
+}

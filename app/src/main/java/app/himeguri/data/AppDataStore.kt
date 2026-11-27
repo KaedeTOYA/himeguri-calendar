@@ -59,15 +59,21 @@ class AppDataStore(file: File) {
                     .put("name", t.name)
                     .put("color", t.color)
                     .put("visible", t.visible)
+                    // キー名は互換のため "weekly" のまま
                     .put("weekly", JSONArray().apply {
-                        t.weekly.forEach { r ->
-                            put(JSONObject().put("from", r.fromEpochDay).put("days", r.days))
+                        t.repeats.forEach { r ->
+                            put(
+                                JSONObject()
+                                    .put("from", r.fromEpochDay)
+                                    .put("days", r.repeat.days)
+                                    .put("interval", r.repeat.intervalDays)
+                            )
                         }
                     })
             )
         }
         return JSONObject()
-            .put("version", 2)
+            .put("version", 3)
             .put("nextId", data.nextId)
             .put("tags", tags)
             .put("assignments", dayMapToJson(data.assignments))
@@ -100,10 +106,16 @@ class AppDataStore(file: File) {
                 name = o.getString("name"),
                 color = o.optInt("color", 0),
                 visible = o.optBoolean("visible", true),
-                weekly = o.optJSONArray("weekly")?.let { arr ->
+                repeats = o.optJSONArray("weekly")?.let { arr ->
                     (0 until arr.length()).map { j ->
                         val r = arr.getJSONObject(j)
-                        WeeklyRule(r.getLong("from"), r.getInt("days") and 0x7F)
+                        RepeatRule(
+                            r.getLong("from"),
+                            Repeat(
+                                days = r.optInt("days", 0) and 0x7F,
+                                intervalDays = r.optInt("interval", 0).coerceAtLeast(0),
+                            ),
+                        )
                     }.sortedBy { it.fromEpochDay }
                 }.orEmpty(),
             )

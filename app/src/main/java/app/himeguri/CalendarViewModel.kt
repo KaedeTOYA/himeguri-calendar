@@ -3,6 +3,7 @@ package app.himeguri
 import androidx.lifecycle.ViewModel
 import app.himeguri.data.AppData
 import app.himeguri.data.AppRepository
+import app.himeguri.data.Repeat
 import app.himeguri.data.Tag
 import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
@@ -14,15 +15,15 @@ class CalendarViewModel : ViewModel() {
 
     private fun today(): Long = LocalDate.now().toEpochDay()
 
-    fun addTag(name: String, color: Int, weeklyDays: Int) = modify { d ->
+    fun addTag(name: String, color: Int, repeat: Repeat) = modify { d ->
         val tag = Tag(id = d.nextId, name = name.trim(), color = color)
-            .withWeeklyFrom(today(), weeklyDays)
+            .withRepeatFrom(today(), repeat)
         d.copy(tags = d.tags + tag, nextId = d.nextId + 1)
     }
 
-    fun updateTag(id: Long, name: String, color: Int, weeklyDays: Int) = modify { d ->
+    fun updateTag(id: Long, name: String, color: Int, repeat: Repeat) = modify { d ->
         d.copy(tags = d.tags.map {
-            if (it.id == id) it.copy(name = name.trim(), color = color).withWeeklyFrom(today(), weeklyDays)
+            if (it.id == id) it.copy(name = name.trim(), color = color).withRepeatFrom(today(), repeat)
             else it
         })
     }
