@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -322,29 +323,40 @@ private fun DayCell(
     val cs = MaterialTheme.colorScheme
     val dark = cs.surface.luminance() < 0.5f
     val month = date.monthValue
-    val strong = monthStrong(month, dark)
-    val onStrong = onMonthStrong(dark)
-    // 月ごとの薄い色で塗り、今日だけはその月の濃い色
-    val background = if (isToday) strong else monthTint(month, dark)
-    val lineColor = cs.outlineVariant
-    val selectedBorder = when {
+    val strong = highlightColor(dark)
+    val onStrong = onHighlightColor(dark)
+    // 背景は月ごとの薄い色。区切り線はウィジェットと同じ控えめな半透明
+    val lineColor = if (dark) Color(0x33FFFFFF) else Color(0x24000000)
+    val isLastColumn = date.dayOfWeek == DayOfWeek.SATURDAY
+    // 今日・選択日は内側に余白を取った角丸（ウィジェットと同じ見た目）
+    val shape = RoundedCornerShape(8.dp)
+    val innerBorder = when {
         !isSelected -> Modifier
-        isToday -> Modifier.border(3.dp, onStrong) // 今日は濃い色で塗っているので内側に白枠
-        else -> Modifier.border(3.dp, strong)
+        isToday -> Modifier.border(1.5.dp, onStrong, shape)
+        else -> Modifier.border(1.5.dp, strong, shape)
     }
 
     Column(
         modifier
-            .background(background)
+            .background(monthTint(month, dark))
             .drawBehind {
-                val w = 0.5.dp.toPx()
+                val w = 1.dp.toPx()
+                val inset = 6.dp.toPx()
+                // 週の区切り（横）
                 drawLine(lineColor, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), w)
-                drawLine(lineColor, Offset(size.width - w / 2, 0f), Offset(size.width - w / 2, size.height), w)
+                // 日の区切り（縦、上下を少し空ける）
+                if (!isLastColumn) {
+                    drawLine(lineColor, Offset(size.width - w / 2, inset), Offset(size.width - w / 2, size.height - inset), w)
+                }
             }
-            .then(selectedBorder)
             .clipToBounds()
             .clickable(onClick = onClick)
-            .padding(horizontal = 2.dp, vertical = 2.dp)
+            .padding(3.dp)
+            .fillMaxSize()
+            .clip(shape)
+            .then(if (isToday) Modifier.background(strong) else Modifier)
+            .then(innerBorder)
+            .padding(horizontal = 2.dp, vertical = 1.dp)
     ) {
         Row(
             Modifier.height(DAY_HEADER_HEIGHT - 4.dp),
@@ -375,7 +387,7 @@ private fun DayCell(
         }
 
         if (tags.isNotEmpty()) {
-            val maxLines = ((height - DAY_HEADER_HEIGHT) / TAG_LINE_HEIGHT).toInt().coerceAtLeast(1)
+            val maxLines = ((height - DAY_HEADER_HEIGHT - 6.dp) / TAG_LINE_HEIGHT).toInt().coerceAtLeast(1)
             val overflow = tags.size > maxLines
             val shown = if (overflow) tags.take(maxLines - 1) else tags
             shown.forEach { TagLabel(it) }
@@ -469,14 +481,20 @@ private fun TagPickerPanel(
                             onClick = { onToggle(tag.id) },
                             label = { Text(tag.name) },
                             leadingIcon = {
-                                if (selected) {
-                                    Icon(
-                                        Icons.Filled.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(FilterChipDefaults.IconSize),
-                                    )
-                                } else {
-                                    ColorDot(c)
+                                // 選択の有無でチップの幅が変わらないよう、同じ大きさの枠に収める
+                                Box(
+                                    Modifier.size(FilterChipDefaults.IconSize),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            Icons.Filled.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                        )
+                                    } else {
+                                        ColorDot(c)
+                                    }
                                 }
                             },
                             // 選択中はカレンダーのラベルと同じ配色（タグ色の塗り＋同じ文字色）

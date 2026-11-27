@@ -37,8 +37,8 @@ import androidx.glance.unit.ColorProvider
 import app.himeguri.MainActivity
 import app.himeguri.data.AppRepository
 import app.himeguri.data.Tag
-import app.himeguri.ui.monthStrong
-import app.himeguri.ui.onMonthStrong
+import app.himeguri.ui.highlightColor
+import app.himeguri.ui.onHighlightColor
 import app.himeguri.ui.onTagColor
 import app.himeguri.ui.tagColor
 import java.time.DayOfWeek
@@ -130,12 +130,12 @@ private fun DayColumn(
     Box(modifier = GlanceModifier.defaultWeight().fillMaxHeight().padding(horizontal = 1.dp)) {
         var inner = GlanceModifier.fillMaxSize().cornerRadius(6.dp).padding(horizontal = 2.dp, vertical = 1.dp)
         if (isToday) inner = inner.background(
-            ColorProvider(day = monthStrong(date.monthValue, false), night = monthStrong(date.monthValue, true))
+            ColorProvider(day = highlightColor(false), night = highlightColor(true))
         )
         Column(modifier = inner) {
             val label = if (date.dayOfMonth == 1) "${date.monthValue}/1" else date.dayOfMonth.toString()
             val numberColor = when {
-                isToday -> ColorProvider(day = onMonthStrong(false), night = onMonthStrong(true))
+                isToday -> ColorProvider(day = onHighlightColor(false), night = onHighlightColor(true))
                 date.dayOfWeek == DayOfWeek.SUNDAY -> SUNDAY_COLOR
                 date.dayOfWeek == DayOfWeek.SATURDAY -> SATURDAY_COLOR
                 else -> colors.onSurface
