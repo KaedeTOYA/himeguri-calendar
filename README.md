@@ -61,3 +61,7 @@ keyPassword=...
 3. `app/build/outputs/apk/release/himeguri-<version>-release.apk` を配る
 
 同じ鍵で署名していれば、上書きインストールでデータは引き継がれます。
+
+## ライセンス
+
+[MIT License](LICENSE)
