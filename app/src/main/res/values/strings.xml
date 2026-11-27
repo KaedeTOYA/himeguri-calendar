@@ -1,0 +1,8 @@
+<resources>
+    <!-- 正式名（設定のアプリ情報・ウィジェット一覧など） -->
+    <string name="app_name">ひめぐりカレンダー</string>
+    <!-- ホーム画面・アプリ一覧のアイコン下（短く） -->
+    <string name="launcher_name">ひめぐり</string>
+    <string name="widget_name">今週</string>
+    <string name="widget_description">今週のタグを表示します</string>
+</resources>

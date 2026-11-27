@@ -1,0 +1,18 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+
+# 配布用署名鍵（絶対にコミットしない）
+/signing/
+.kotlin/
+# 鍵ファイルはどこに置いても除外（念のため）
+*.jks
+*.keystore
+keystore.properties
