@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // 配布するたびに両方を上げる（versionCode は整数で必ず増やす）
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     // 配布用の署名鍵（signing/keystore.properties がある時だけ使う）
