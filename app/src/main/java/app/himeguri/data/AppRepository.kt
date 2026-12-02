@@ -3,6 +3,7 @@ package app.himeguri.data
 import android.content.Context
 import android.net.Uri
 import androidx.glance.appwidget.updateAll
+import app.himeguri.wear.PhoneWearSync
 import app.himeguri.widget.WeekWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,8 @@ object AppRepository {
         appContext = context.applicationContext
         store = AppDataStore(File(appContext.filesDir, "data.json"))
         _data.value = store.load()
+        // 起動時にもウォッチへ最新を送っておく（内容が同じなら何も起きない）
+        scope.launch { PhoneWearSync.publish(appContext, _data.value) }
     }
 
     /** 今日の日付を更新する。日付が変わっていたら true */
@@ -51,7 +54,10 @@ object AppRepository {
 
     /** アプリを開いたときなど：日付が変わっていたらウィジェットも描き直す */
     fun refreshTodayAndWidget() {
-        if (refreshToday()) scope.launch { WeekWidget().updateAll(appContext) }
+        if (refreshToday()) scope.launch {
+            WeekWidget().updateAll(appContext)
+            PhoneWearSync.publish(appContext, _data.value) // ウォッチに送る範囲は今日基準
+        }
     }
 
     fun modify(transform: (AppData) -> AppData) {
@@ -60,6 +66,7 @@ object AppRepository {
             // 常に最新状態を書くので、保存の順序が前後しても最後は最新になる
             saveMutex.withLock { store.save(_data.value) }
             WeekWidget().updateAll(appContext)
+            PhoneWearSync.publish(appContext, _data.value)
         }
     }
 

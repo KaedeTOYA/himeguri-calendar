@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Himeguri"
-include(":app")
+include(":app", ":core", ":wear")

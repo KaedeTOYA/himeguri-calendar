@@ -77,7 +77,10 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation(project(":core"))
     implementation("androidx.glance:glance-appwidget:1.1.1")
+    // ペアリングしたウォッチとの同期（Wearable Data Layer）
+    implementation("com.google.android.gms:play-services-wearable:18.2.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     implementation("sh.calvin.reorderable:reorderable:2.4.0")
-    testImplementation("junit:junit:4.13.2")
 }
