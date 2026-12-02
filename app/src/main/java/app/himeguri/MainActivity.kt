@@ -21,6 +21,11 @@ import app.himeguri.ui.HimeguriTheme
 import app.himeguri.ui.TagsScreen
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        AppRepository.refreshTodayAndWidget()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

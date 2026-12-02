@@ -129,8 +129,10 @@ private fun DayColumn(
     }
     Box(modifier = GlanceModifier.defaultWeight().fillMaxHeight().padding(horizontal = 1.dp)) {
         var inner = GlanceModifier.fillMaxSize().cornerRadius(6.dp).padding(horizontal = 2.dp, vertical = 1.dp)
-        if (isToday) inner = inner.background(
-            ColorProvider(day = highlightColor(false), night = highlightColor(true))
+        // ウィジェットは前回の表示を使い回すので、今日でない日も必ず背景を指定する（透明）
+        inner = inner.background(
+            if (isToday) ColorProvider(day = highlightColor(false), night = highlightColor(true))
+            else ColorProvider(Color.Transparent)
         )
         Column(modifier = inner) {
             val label = if (date.dayOfMonth == 1) "${date.monthValue}/1" else date.dayOfMonth.toString()

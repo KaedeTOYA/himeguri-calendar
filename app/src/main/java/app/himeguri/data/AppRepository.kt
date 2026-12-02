@@ -41,8 +41,17 @@ object AppRepository {
         _data.value = store.load()
     }
 
-    fun refreshToday() {
-        _today.value = LocalDate.now()
+    /** 今日の日付を更新する。日付が変わっていたら true */
+    fun refreshToday(): Boolean {
+        val now = LocalDate.now()
+        val changed = _today.value != now
+        _today.value = now
+        return changed
+    }
+
+    /** アプリを開いたときなど：日付が変わっていたらウィジェットも描き直す */
+    fun refreshTodayAndWidget() {
+        if (refreshToday()) scope.launch { WeekWidget().updateAll(appContext) }
     }
 
     fun modify(transform: (AppData) -> AppData) {
